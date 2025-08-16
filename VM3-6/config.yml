@@ -1,0 +1,81 @@
+# RAPPEL: eth0 est à vagrant, ne pas y toucher
+
+- hosts: localhost
+  remote_user: root
+  tasks:
+
+  - name: Configuration de VM3/eth1
+    nmcli:
+      type: ethernet
+      conn_name: eth1 via ansible
+      ifname: eth1
+      state: present
+      autoconnect: true
+      method6: manual
+      ip6: fc00:1234:2::36/64
+    
+  - name: Configuration de VM3/eth2
+    nmcli:
+      type: ethernet
+      conn_name: eth2 via ansible
+      ifname: eth2
+      state: present
+      autoconnect: true
+      ip4: 172.16.2.186/28
+
+  - name: Configuration de la route vers LAN1-6 via VM2-6
+    community.general.nmcli:
+      type: ethernet
+      conn_name: eth1 via ansible
+      ifname: eth1
+      routes6: fc00:1234:1::/64 fc00:1234:2::26
+      state: present
+
+  - name: Activation explicite de la configuration eth1
+    shell: nmcli con up "eth1 via ansible"
+
+  - name: Activation explicite de cette configuration eth2
+    shell: nmcli con up "eth2 via ansible"
+    
+  - name: Activation du routage IPv4
+    sysctl:
+      name: net.ipv4.ip_forward
+      value: '1'
+      sysctl_set: yes
+
+  - name: Mise à jour des paquets
+    apt:
+      update_cache: true
+      upgrade: dist
+      autoclean: true
+    ignore_errors: true
+
+  - name: Installer inetutils-inetd
+    package:
+      name: inetutils-inetd
+      state: present
+
+  - name: Ajout dans la base de données de inetd
+    command: update-inetd --add "echo stream tcp6 nowait nobody internal"
+
+  - name: Démarrer le service inetutils-inetd
+    service:
+      name: inetutils-inetd
+      state: started
+
+  - name: Redémarrage du service inetutils-inetd
+    command: service inetutils-inetd restart
+
+  - name: Creation du fichier .Xauthority
+    file:
+      path: "~/.Xauthority"
+      state: touch
+
+  - name: Suppression de la passerelle par défaut
+    shell: ip route del default
+    ignore_errors: true
+
+  - name: Création du tunnel46d
+    become: true
+    shell: /mnt/partage/tunnel46d &
+    ignore_errors: true
